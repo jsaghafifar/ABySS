@@ -21,7 +21,7 @@ import java.util.Random;
 @Description("Bernoulli distribution, used as prior for SVS rate indicator booleans in rate matrices.")
 public class SVSPrior extends Distribution {
 
-    final public Input<RealScalarParam<PositiveReal>> scaleInput = new Input<>("scale", "probability scale parameter.", Input.Validate.REQUIRED);
+    final public Input<RealScalarParam<PositiveReal>> scaleInput = new Input<>("scale", "probability scale parameter, default 1.", new RealScalarParam<>(1.0, PositiveReal.INSTANCE));
     final public Input<RealScalarParam<PositiveReal>> sensitivityInput = new Input<>("sens", "probability sensitivity parameter.", Input.Validate.OPTIONAL);
     final public Input<BoolVectorParam> indicatorsInput = new Input<>("indicators", "the results of a series of bernoulli trials.", Input.Validate.REQUIRED);
     final public Input<Integer> nrOfStatesInput = new Input<>("nrOfStates", "number of states being used in Q matrix.", Input.Validate.REQUIRED);
@@ -91,8 +91,9 @@ public class SVSPrior extends Distribution {
     @Override
     public List<String> getConditions() {
         List<String> conds = new ArrayList<>();
-        conds.add(scaleInput.get().getID());
-        conds.add(sensitivityInput.get().getID());
+        // the default scale has no ID, and sens is optional
+        if (scaleInput.get().getID() != null) conds.add(scaleInput.get().getID());
+        if (sensitivityInput.get() != null) conds.add(sensitivityInput.get().getID());
         return conds;
     }
 
