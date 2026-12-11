@@ -39,6 +39,8 @@ public class ClassicNonReversible extends RateMatrix {
 
         if (indicators.value().length != rates.value().length)
             throw new IllegalArgumentException("Indicators must have same number of dimensions as rates.");
+        // Connectivity is only enforced during inference by SVSPrior, which ConnectedSVS converts to.
+        SVS.Utils.warnIfNotConnectedSVS("classicNonReversible", indicators);
         setParam(indicatorsParamName, indicators);
 
     }

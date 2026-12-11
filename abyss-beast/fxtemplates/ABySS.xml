@@ -1,58 +1,192 @@
 <beast version='2.0'
        namespace='beastfx.app.beauti:beast.core:beast.evolution.alignment:beast.evolution.tree.coalescent:beast.core.util:beast.evolution.nuc:beast.evolution.operators:beast.evolution.sitemodel:beast.evolution.substitutionmodel:beast.base.evolution.alignment:beast.pkgmgmt:beast.base.core:beast.base.inference:beast.base.evolution.tree.coalescent:beast.pkgmgmt:beast.base.core:beast.base.inference.util:beast.evolution.nuc:beast.base.evolution.operator:beast.base.inference.operator:beast.base.evolution.sitemodel:beast.base.evolution.substitutionmodel:beast.base.evolution.likelihood'>
 
+    <!-- ABySS non-reversible substitution models with SVS rate indicators.
 
+         BEAUti only substitutes $(n), the partition name, so the number of states cannot be read off the
+         data from inside a template; there is one subtemplate per state count instead (nucleotide = 4
+         states, 12 rates; amino acid = 20 states, 380 rates).  A discrete trait with an arbitrary number
+         of states needs the parameters resized in Java, the way BEAST_CLASSIC does it in
+         BeautiDiscreteTraitProvider.
 
+         Both models are non-reversible, so no frequencies are given: ABySSubstitutionModel computes the
+         equilibrium frequencies from Q itself and rejects a frequencies input when symmetric="false".
 
-    <!-- substitution models -->
+         SVSPrior is part of the model, not an optional extra.  It is the only thing that rejects a rate
+         graph that is not strongly connected, whose transition probabilities are then not a valid
+         distribution (entries outside [0,1]).  It is created and connected together with the substitution
+         model below, so picking ABySS in BEAUti always brings it along. -->
+
     <mergewith point='substModelTemplates'>
-        <subtemplate id='ABySSubstitutionModel' class='abyss.substitutionmodel.ABySSubstitutionModel' mainid='ABySS.s:$(n)'>
+
+        <!-- ================= nucleotide: 4 states, 4*3 = 12 rates ================= -->
+        <subtemplate id='ABySS_nonReversible_nucleotide' class='abyss.substitutionmodel.ABySSubstitutionModel'
+                     mainid='ABySSnuc.s:$(n)'
+                     suppressInputs='abyss.substitutionmodel.ABySSubstitutionModel.rates,
+                             abyss.substitutionmodel.ABySSubstitutionModel.rateIndicator,
+                             abyss.substitutionmodel.ABySSubstitutionModel.frequencies,
+                             abyss.substitutionmodel.ABySSubstitutionModel.eigenSystem'>
             <![CDATA[
-            <substModel id="ABySS.s:$(n)" spec="abyss.substitutionmodel.ABySSubstitutionModel" symmetric="false">
-                <rates id="rates.s:$(n)" spec="beast.base.spec.inference.parameter.RealVectorParam" domain="PositiveReal" dimension="$(nrates)" value="1.0" estimate="true"/> <!-- TODO nrates -->
-                <frequencies id="freqs.s:$(n)" spec="beast.base.spec.evolution.substitutionmodel.Frequencies">
-                    <frequencies id="freqParameter.s:$(n)" spec="beast.base.spec.inference.parameter.SimplexParam" dimension="$(nstates)" value="1/$(nstates)"/> <!-- TODO nstates -->
-                </frequencies>
-                <rateIndicator id="indicators.s:$(n)" spec="beast.base.spec.inference.parameter.BoolVectorParam" dimension="$(nrates)" value="true" estimate="true"/> <!-- TODO nrates -->
+            <substModel id="ABySSnuc.s:$(n)" spec="abyss.substitutionmodel.ABySSubstitutionModel" symmetric="false">
+                <rates id="rates.s:$(n)" spec="beast.base.spec.inference.parameter.SimplexParam" domain="UnitInterval" dimension="12" value="0.08333333333333333" estimate="true"/>
+                <rateIndicator id="indicators.s:$(n)" spec="beast.base.spec.inference.parameter.BoolVectorParam" dimension="12" value="true" estimate="true"/>
             </substModel>
 
-            <distribution id="ratesPrior.s:$(n)" spec="beast.base.spec.inference.distribution.Dirichlet" param="rates.s:$(n)">
-                <alpha spec="beast.base.spec.inference.parameter.RealVectorParam" domain="PositiveReal" dimension="$(nrates)" estimate="false" value="1.0"/>
+            <param id="svsScale.s:$(n)" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="Real" value="1.0" estimate="true"/>
+
+            <distribution id="ratesPrior.s:$(n)" spec="beast.base.spec.inference.distribution.Dirichlet" param="@rates.s:$(n)">
+                <alpha id="ratesAlpha.s:$(n)" spec="beast.base.spec.inference.parameter.RealVectorParam" domain="Real" dimension="12" value="1.0" estimate="false"/>
             </distribution>
 
-            <distribution id="freqPrior.s:$(n)" spec="beast.base.spec.inference.distribution.Dirichlet" param="freqParameter.s:$(n)">
-                <alpha spec="beast.base.spec.inference.parameter.RealVectorParam" domain="PositiveReal" dimension="$(nstates)" estimate="false" value="4.0"/>
+            <distribution id="indicatorPrior.s:$(n)" spec="abyss.distributions.SVSPrior" indicators="@indicators.s:$(n)" nrOfStates="4" symmetric="false" scale="@svsScale.s:$(n)"/>
+
+            <distribution id="svsScalePrior.s:$(n)" spec="beast.base.spec.inference.distribution.Uniform" param="@svsScale.s:$(n)">
+                <lower id="svsScaleLower.s:$(n)" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="Real" value="0.1762" estimate="false"/>
+                <upper id="svsScaleUpper.s:$(n)" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="Real" value="2.0" estimate="false"/>
             </distribution>
 
-            <distribution id="indicatorPrior.s:$(n)" spec="abyss.distributions.SVSPrior" indicators="@indicators.s:$(n)" nrOfStates="$(nstates)">
-                <scale id="svsScalePrior.s:$(n)" spec="beast.base.spec.inference.distribution.Uniform">
-                    <param id="svsScale.s:$(n)" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="Real" value="1.0"/>
-                    <lower id="svsScaleLower.s:$(n)" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="Real" value="0.1762"/>
-                    <upper id="svsScaleUpper.s:$(n)" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="Real" value="2.0"/>
-                </scale>
-            </distribution>
+            <distribution id="eigenfriendlyRatesPrior.s:$(n)" spec="abyss.distributions.EigenFriendlyQPrior" nrOfStates="4" rateIndicator="@indicators.s:$(n)" rates="@rates.s:$(n)"/>
 
-            <distribution id="eigenfriendlyRatesPrior" spec="abyss.distributions.EigenFriendlyQPrior" nrOfStates="$(nstates)" rateIndicator="@indicators.s:$(n)" rates="@rates.s:$(n)"/>
-
-            <operator id="ratesAVMN.s:$(n)" spec="beast.base.spec.evolution.operator.AdaptableVarianceMultivariateNormalOperator" beta="0.05" burnin="500" initial="1000" weight="0.1">
+            <operator id="ratesAVMN.s:$(n)" spec="beast.base.spec.evolution.operator.AdaptableVarianceMultivariateNormalOperator" beta="0.05" burnin="500" initial="1000" weight="10.0">
                 <transformations id="ratesLogSumTrans.s:$(n)" spec="beast.base.spec.inference.operator.Transform$LogConstrainedSumTransform">
                     <f idref="rates.s:$(n)"/>
                 </transformations>
             </operator>
-            <operator id="ratesExchanger.s:$(n)" spec="beast.base.spec.inference.operator.DeltaExchangeOperator" delta="0.1" weight="0.1" parameter="@rates.s:$(n)"/>
-            <operator id="freqExchanger.s:$(n)" spec="beast.base.spec.inference.operator.DeltaExchangeOperator" delta="0.01" weight="0.1" parameter="@freqParameter.s:$(n)"/>
-            <operator id="indicatorBitFlipper.s:$(n)" spec="beast.base.spec.inference.operator.BitFlipOperator" parameter="@indicators.s:$(n)" uniform="false" weight="0.2"/>
-            <operator id="indicatorScaler.s:$(n)" spec="beast.base.spec.inference.operator.ScaleOperator" parameter="@svsScale.s:$(n)" upper="10.0" weight="0.1"/>
-
+            <operator id="ratesExchanger.s:$(n)" spec="beast.base.spec.inference.operator.DeltaExchangeOperator" delta="0.0833" weight="1.0" rvparameter="@rates.s:$(n)"/>
+            <operator id="indicatorBitFlipper.s:$(n)" spec="beast.base.spec.inference.operator.BitFlipOperator" parameter="@indicators.s:$(n)" uniform="false" weight="2.0"/>
+            <operator id="indicatorScaler.s:$(n)" spec="beast.base.spec.inference.operator.ScaleOperator" parameter="@svsScale.s:$(n)" upper="10.0" weight="1.0"/>
 ]]>
-<!--            <connect srcID='CalibratedCPP.t:$(n)' targetID='prior' inputName='distribution'-->
-<!--                     if='inposterior(CalibratedCPP.t:$(n)) and inposterior(Tree.t:$(n)) and Tree.t:$(n)/estimate=true'>CalibratedCPP-->
-<!--                speciation prior on tree t:$(n)-->
-<!--            </connect>-->
+            <!-- state -->
+            <connect srcID='rates.s:$(n)' targetID='state' inputName='stateNode' if='inlikelihood(ABySSnuc.s:$(n)) and rates.s:$(n)/estimate=true'/>
+            <connect srcID='indicators.s:$(n)' targetID='state' inputName='stateNode' if='inlikelihood(ABySSnuc.s:$(n)) and indicators.s:$(n)/estimate=true'/>
+            <connect srcID='svsScale.s:$(n)' targetID='state' inputName='stateNode' if='inlikelihood(ABySSnuc.s:$(n)) and indicators.s:$(n)/estimate=true'/>
 
-<!--            <connect srcID='CalibratedCPP.t:$(n)' targetID='tracelog' inputName='log'-->
-<!--                     if='inposterior(CalibratedCPP.t:$(n)) and inposterior(Tree.t:$(n)) and Tree.t:$(n)/estimate=true'/>-->
+            <!-- priors -->
+            <connect srcID='indicatorPrior.s:$(n)' targetID='prior' inputName='distribution'
+                     if='inlikelihood(ABySSnuc.s:$(n)) and indicators.s:$(n)/estimate=true'>SVS prior keeping the
+                rate matrix of partition s:$(n) strongly connected
+            </connect>
+            <connect srcID='svsScalePrior.s:$(n)' targetID='prior' inputName='distribution'
+                     if='inlikelihood(ABySSnuc.s:$(n)) and indicators.s:$(n)/estimate=true'>Uniform prior on the SVS
+                inclusion scale of partition s:$(n)
+            </connect>
+            <connect srcID='eigenfriendlyRatesPrior.s:$(n)' targetID='prior' inputName='distribution'
+                     if='inlikelihood(ABySSnuc.s:$(n)) and indicators.s:$(n)/estimate=true'>eigen-decomposable rate
+                matrix constraint for partition s:$(n)
+            </connect>
+            <connect srcID='ratesPrior.s:$(n)' targetID='prior' inputName='distribution'
+                     if='inlikelihood(ABySSnuc.s:$(n)) and rates.s:$(n)/estimate=true'>Dirichlet prior on the rates
+                of partition s:$(n)
+            </connect>
+
+            <!-- operators -->
+            <connect srcID='ratesAVMN.s:$(n)' targetID='mcmc' inputName='operator'
+                     if='inlikelihood(ABySSnuc.s:$(n)) and rates.s:$(n)/estimate=true'>AVMN proposal on the rates of
+                partition s:$(n)
+            </connect>
+            <connect srcID='ratesExchanger.s:$(n)' targetID='mcmc' inputName='operator'
+                     if='inlikelihood(ABySSnuc.s:$(n)) and rates.s:$(n)/estimate=true'>Exchange rates of partition s:$(n)
+            </connect>
+            <connect srcID='indicatorBitFlipper.s:$(n)' targetID='mcmc' inputName='operator'
+                     if='inlikelihood(ABySSnuc.s:$(n)) and indicators.s:$(n)/estimate=true'>Flip rate indicators of
+                partition s:$(n)
+            </connect>
+            <connect srcID='indicatorScaler.s:$(n)' targetID='mcmc' inputName='operator'
+                     if='inlikelihood(ABySSnuc.s:$(n)) and indicators.s:$(n)/estimate=true'>Scale the SVS inclusion
+                probability of partition s:$(n)
+            </connect>
+
+            <!-- log -->
+            <connect srcID='rates.s:$(n)' targetID='tracelog' inputName='log' if='inlikelihood(ABySSnuc.s:$(n)) and rates.s:$(n)/estimate=true'/>
+            <connect srcID='indicators.s:$(n)' targetID='tracelog' inputName='log' if='inlikelihood(ABySSnuc.s:$(n)) and indicators.s:$(n)/estimate=true'/>
+            <connect srcID='svsScale.s:$(n)' targetID='tracelog' inputName='log' if='inlikelihood(ABySSnuc.s:$(n)) and indicators.s:$(n)/estimate=true'/>
+            <connect srcID='indicatorPrior.s:$(n)' targetID='tracelog' inputName='log' if='inlikelihood(ABySSnuc.s:$(n)) and indicators.s:$(n)/estimate=true'/>
         </subtemplate>
+
+
+        <!-- ================= amino acid: 20 states, 20*19 = 380 rates ================= -->
+        <subtemplate id='ABySS_nonReversible_aminoAcid' class='abyss.substitutionmodel.ABySSubstitutionModel'
+                     mainid='ABySSaa.s:$(n)'
+                     suppressInputs='abyss.substitutionmodel.ABySSubstitutionModel.rates,
+                             abyss.substitutionmodel.ABySSubstitutionModel.rateIndicator,
+                             abyss.substitutionmodel.ABySSubstitutionModel.frequencies,
+                             abyss.substitutionmodel.ABySSubstitutionModel.eigenSystem'>
+            <![CDATA[
+            <substModel id="ABySSaa.s:$(n)" spec="abyss.substitutionmodel.ABySSubstitutionModel" symmetric="false">
+                <rates id="rates.s:$(n)" spec="beast.base.spec.inference.parameter.SimplexParam" domain="UnitInterval" dimension="380" value="0.002631578947368421" estimate="true"/>
+                <rateIndicator id="indicators.s:$(n)" spec="beast.base.spec.inference.parameter.BoolVectorParam" dimension="380" value="true" estimate="true"/>
+            </substModel>
+
+            <param id="svsScale.s:$(n)" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="Real" value="1.0" estimate="true"/>
+
+            <distribution id="ratesPrior.s:$(n)" spec="beast.base.spec.inference.distribution.Dirichlet" param="@rates.s:$(n)">
+                <alpha id="ratesAlpha.s:$(n)" spec="beast.base.spec.inference.parameter.RealVectorParam" domain="Real" dimension="380" value="1.0" estimate="false"/>
+            </distribution>
+
+            <distribution id="indicatorPrior.s:$(n)" spec="abyss.distributions.SVSPrior" indicators="@indicators.s:$(n)" nrOfStates="20" symmetric="false" scale="@svsScale.s:$(n)"/>
+
+            <distribution id="svsScalePrior.s:$(n)" spec="beast.base.spec.inference.distribution.Uniform" param="@svsScale.s:$(n)">
+                <lower id="svsScaleLower.s:$(n)" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="Real" value="0.1762" estimate="false"/>
+                <upper id="svsScaleUpper.s:$(n)" spec="beast.base.spec.inference.parameter.RealScalarParam" domain="Real" value="2.0" estimate="false"/>
+            </distribution>
+
+            <distribution id="eigenfriendlyRatesPrior.s:$(n)" spec="abyss.distributions.EigenFriendlyQPrior" nrOfStates="20" rateIndicator="@indicators.s:$(n)" rates="@rates.s:$(n)"/>
+
+            <operator id="ratesAVMN.s:$(n)" spec="beast.base.spec.evolution.operator.AdaptableVarianceMultivariateNormalOperator" beta="0.05" burnin="500" initial="1000" weight="10.0">
+                <transformations id="ratesLogSumTrans.s:$(n)" spec="beast.base.spec.inference.operator.Transform$LogConstrainedSumTransform">
+                    <f idref="rates.s:$(n)"/>
+                </transformations>
+            </operator>
+            <operator id="ratesExchanger.s:$(n)" spec="beast.base.spec.inference.operator.DeltaExchangeOperator" delta="0.00263" weight="10.0" rvparameter="@rates.s:$(n)"/>
+            <operator id="indicatorBitFlipper.s:$(n)" spec="beast.base.spec.inference.operator.BitFlipOperator" parameter="@indicators.s:$(n)" uniform="false" weight="2.0"/>
+            <operator id="indicatorScaler.s:$(n)" spec="beast.base.spec.inference.operator.ScaleOperator" parameter="@svsScale.s:$(n)" upper="10.0" weight="1.0"/>
+]]>
+            <!-- state -->
+            <connect srcID='rates.s:$(n)' targetID='state' inputName='stateNode' if='inlikelihood(ABySSaa.s:$(n)) and rates.s:$(n)/estimate=true'/>
+            <connect srcID='indicators.s:$(n)' targetID='state' inputName='stateNode' if='inlikelihood(ABySSaa.s:$(n)) and indicators.s:$(n)/estimate=true'/>
+            <connect srcID='svsScale.s:$(n)' targetID='state' inputName='stateNode' if='inlikelihood(ABySSaa.s:$(n)) and indicators.s:$(n)/estimate=true'/>
+
+            <!-- priors -->
+            <connect srcID='indicatorPrior.s:$(n)' targetID='prior' inputName='distribution'
+                     if='inlikelihood(ABySSaa.s:$(n)) and indicators.s:$(n)/estimate=true'>SVS prior keeping the
+                rate matrix of partition s:$(n) strongly connected
+            </connect>
+            <connect srcID='svsScalePrior.s:$(n)' targetID='prior' inputName='distribution'
+                     if='inlikelihood(ABySSaa.s:$(n)) and indicators.s:$(n)/estimate=true'>Uniform prior on the SVS
+                inclusion scale of partition s:$(n)
+            </connect>
+            <connect srcID='eigenfriendlyRatesPrior.s:$(n)' targetID='prior' inputName='distribution'
+                     if='inlikelihood(ABySSaa.s:$(n)) and indicators.s:$(n)/estimate=true'>eigen-decomposable rate
+                matrix constraint for partition s:$(n)
+            </connect>
+            <connect srcID='ratesPrior.s:$(n)' targetID='prior' inputName='distribution'
+                     if='inlikelihood(ABySSaa.s:$(n)) and rates.s:$(n)/estimate=true'>Dirichlet prior on the rates
+                of partition s:$(n)
+            </connect>
+
+            <!-- operators -->
+            <connect srcID='ratesAVMN.s:$(n)' targetID='mcmc' inputName='operator'
+                     if='inlikelihood(ABySSaa.s:$(n)) and rates.s:$(n)/estimate=true'>AVMN proposal on the rates of
+                partition s:$(n)
+            </connect>
+            <connect srcID='ratesExchanger.s:$(n)' targetID='mcmc' inputName='operator'
+                     if='inlikelihood(ABySSaa.s:$(n)) and rates.s:$(n)/estimate=true'>Exchange rates of partition s:$(n)
+            </connect>
+            <connect srcID='indicatorBitFlipper.s:$(n)' targetID='mcmc' inputName='operator'
+                     if='inlikelihood(ABySSaa.s:$(n)) and indicators.s:$(n)/estimate=true'>Flip rate indicators of
+                partition s:$(n)
+            </connect>
+            <connect srcID='indicatorScaler.s:$(n)' targetID='mcmc' inputName='operator'
+                     if='inlikelihood(ABySSaa.s:$(n)) and indicators.s:$(n)/estimate=true'>Scale the SVS inclusion
+                probability of partition s:$(n)
+            </connect>
+
+            <!-- log -->
+            <connect srcID='rates.s:$(n)' targetID='tracelog' inputName='log' if='inlikelihood(ABySSaa.s:$(n)) and rates.s:$(n)/estimate=true'/>
+            <connect srcID='indicators.s:$(n)' targetID='tracelog' inputName='log' if='inlikelihood(ABySSaa.s:$(n)) and indicators.s:$(n)/estimate=true'/>
+            <connect srcID='svsScale.s:$(n)' targetID='tracelog' inputName='log' if='inlikelihood(ABySSaa.s:$(n)) and indicators.s:$(n)/estimate=true'/>
+            <connect srcID='indicatorPrior.s:$(n)' targetID='tracelog' inputName='log' if='inlikelihood(ABySSaa.s:$(n)) and indicators.s:$(n)/estimate=true'/>
+        </subtemplate>
+
     </mergewith>
 </beast>
-

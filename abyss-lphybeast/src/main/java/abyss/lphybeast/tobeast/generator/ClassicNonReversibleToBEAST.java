@@ -1,6 +1,7 @@
 package abyss.lphybeast.tobeast.generator;
 
 import abyss.lphy.ClassicNonReversible;
+import abyss.lphy.SVS;
 import abyss.distributions.SVSPrior;
 import abyss.logger.*;
 import beast.base.core.BEASTInterface;
@@ -60,6 +61,11 @@ public class ClassicNonReversibleToBEAST implements GeneratorToBEAST<ClassicNonR
         if (nq.getIndicators() != null) {
             Value<Boolean[]> indicators = nq.getIndicators();
 
+            // Only ConnectedSVS converts to an SVSPrior, and only SVSPrior rejects a rate graph that is not
+            // strongly connected.  Estimated indicators from any other distribution would produce an XML in
+            // which the MCMC can reach a Q matrix with invalid transition probabilities, so refuse to write it.
+            SVS.Utils.requireConnectedSVS("classicNonReversible", indicators);
+
             BEASTInterface bi = context.getBEASTObject(indicators);
             BoolVectorParam rateIndicatorParameter;
             if (bi instanceof SVSPrior prior) {
@@ -68,7 +74,6 @@ public class ClassicNonReversibleToBEAST implements GeneratorToBEAST<ClassicNonR
                 rateIndicatorParameter = (BoolVectorParam) bi;
             } else throw new UnsupportedOperationException();
 
-            rateIndicatorParameter = (BoolVectorParam) context.getBEASTObject(indicators);
             rateIndicatorParameter.setInputValue("keys", keys);
             rateIndicatorParameter.initAndValidate();
             rateIndicatorParameter.setID(indicators.getId());

@@ -50,6 +50,8 @@ public class NonReversible extends RateMatrix {
             if (!SVS.Utils.isStronglyConnected(indicators.value(),getNumStates(indicatorsLength,sym),sym))
                 LoggerUtils.log.severe("Q matrix is not strongly connected. " +
                         "Try adjusting Bernoulli or using ConnectedSVS to ensure connectivity.");
+            // Connectivity is only enforced during inference by SVSPrior, which ConnectedSVS converts to.
+            SVS.Utils.warnIfNotConnectedSVS("nonReversible", indicators);
             setParam(indicatorsParamName, indicators);
         }
 

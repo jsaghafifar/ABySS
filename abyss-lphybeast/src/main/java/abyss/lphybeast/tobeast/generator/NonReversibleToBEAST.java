@@ -1,7 +1,7 @@
 package abyss.lphybeast.tobeast.generator;
 
-import abyss.lphy.ConnectedSVS;
 import abyss.lphy.MixedAlignment;
+import abyss.lphy.SVS;
 import abyss.distributions.EigenFriendlyQPrior;
 import abyss.distributions.SVSPrior;
 import abyss.logger.ABySSFrequencyLogger;
@@ -72,6 +72,11 @@ public class NonReversibleToBEAST implements GeneratorToBEAST<NonReversible, ABy
         if (nq.getIndicators() != null) {
             Value<Boolean[]> indicators = nq.getIndicators();
 
+            // Only ConnectedSVS converts to an SVSPrior, and only SVSPrior rejects a rate graph that is not
+            // strongly connected.  Estimated indicators from any other distribution would produce an XML in
+            // which the MCMC can reach a Q matrix with invalid transition probabilities, so refuse to write it.
+            SVS.Utils.requireConnectedSVS("nonReversible", indicators);
+
             BEASTInterface bi = context.getBEASTObject(indicators);
             BoolVectorParam rateIndicatorParameter;
             if (bi instanceof SVSPrior prior) {
@@ -86,9 +91,9 @@ public class NonReversibleToBEAST implements GeneratorToBEAST<NonReversible, ABy
             if (!symmetric.value())
                 createEigenFriendlyQPrior(context, ratesParameter, rateIndicatorParameter, numStates, value.getID());
 
-            if (!(indicators.getGenerator() == null | indicators.getGenerator() instanceof ConnectedSVS))
-                addNonUniformBitFlipOperator(context, rateIndicatorParameter, 2.0);
-            else context.addSkipOperator(rateIndicatorParameter);
+            // requireConnectedSVS leaves fixed indicators, which need no operator, and ConnectedSVS ones,
+            // whose operator ConnectedSVSToBEAST adds
+            context.addSkipOperator(rateIndicatorParameter);
 
             beastNQ.setInputValue("rateIndicator", rateIndicatorParameter);
         } else if (!symmetric.value())

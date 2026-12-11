@@ -1,6 +1,8 @@
 package abyss.substitutionmodel;
 
 
+import abyss.distributions.SVSPrior;
+import beast.base.core.BEASTInterface;
 import beast.base.core.Description;
 import beast.base.core.Input;
 import beast.base.core.Input.Validate;
@@ -186,10 +188,37 @@ public class ABySSubstitutionModel extends ComplexSubstitutionModel implements A
 
     @Override
     public void getTransitionProbabilities(Node node, double startTime, double endTime, double rate, double[] matrix) {
+        if (!indicatorPriorChecked) checkIndicatorPrior();
         try {super.getTransitionProbabilities( node,  startTime,  endTime,  rate, matrix);} catch (Exception exception) {
             Arrays.fill(matrix, 0.0);
         }
 
+    }
+
+    private boolean indicatorPriorChecked = false;
+
+    /**
+     * Estimated rate indicators are only safe under {@link abyss.distributions.SVSPrior}, which rejects any
+     * proposal whose rate graph is not strongly connected or whose transition probabilities are not a valid
+     * distribution (entries outside [0,1]).  Without it the MCMC silently samples such matrices.
+     * <p>
+     * BEASTInterface outputs are only wired up once the whole XML is parsed, so this runs on the first
+     * likelihood evaluation rather than in {@link #initAndValidate()}.
+     */
+    private void checkIndicatorPrior() {
+        indicatorPriorChecked = true;
+        if (rateIndicator == null || !rateIndicator.isEstimated()) return;
+        for (BEASTInterface output : rateIndicator.getOutputs())
+            if (output instanceof SVSPrior) return;
+        throw new IllegalArgumentException("Rate indicators " + rateIndicator.getID() + " of " + getID() +
+                " are estimated but no abyss.distributions.SVSPrior constrains them.\n" +
+                "  Nothing then rejects a rate matrix whose states are unreachable: its transition " +
+                "probabilities are not a valid distribution (entries outside [0,1]) and the likelihood is " +
+                "silently wrong rather than rejected.\n" +
+                "  Add to the prior, e.g.\n" +
+                "    <distribution spec=\"abyss.distributions.SVSPrior\" indicators=\"@" +
+                rateIndicator.getID() + "\" nrOfStates=\"" + nrOfStates + "\" symmetric=\"" +
+                isSymmetricInput.get() + "\" scale=\"@svsScale\"/>");
     }
 
     @Override
